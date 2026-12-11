@@ -132,8 +132,8 @@ impl Signal {
             _ => parser.err_expected("Expected closing '\"' for unit string"),
         })?;
 
-        // Lossy decode: a unit may be Latin-1 (e.g. "°C"); see the helper.
-        let unit: Name = crate::compat::string_from_utf8_lossy(unit_bytes)
+        // A unit may be Latin-1 (e.g. "°C"), so decode lossily, not strict.
+        let unit: Name = Name::from_utf8_lossy(unit_bytes)
             .map_err(|_| parser.err_signal(Error::SIGNAL_PARSE_UNIT_TOO_LONG))?;
 
         let unit = if unit.is_empty() { None } else { Some(unit) };
