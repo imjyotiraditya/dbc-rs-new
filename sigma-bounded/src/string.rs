@@ -41,6 +41,24 @@ impl<const N: usize> String<N> {
         }
     }
 
+    /// Converts bytes into a `String`, replacing invalid UTF-8 with the Unicode
+    /// replacement character (U+FFFD), like `std`'s `String::from_utf8_lossy`.
+    ///
+    /// Returns `Err` only if the decoded text exceeds the capacity `N`.
+    pub fn from_utf8_lossy(bytes: &[u8]) -> Result<Self> {
+        // `utf8_chunks` is core's lossy decoder: each chunk is a valid-UTF-8 run
+        // followed by the invalid bytes that ended it, which collapse to one
+        // replacement character.
+        let mut out = Self::new();
+        for chunk in bytes.utf8_chunks() {
+            out.push_str(chunk.valid())?;
+            if !chunk.invalid().is_empty() {
+                out.push_str("\u{FFFD}")?;
+            }
+        }
+        Ok(out)
+    }
+
     /// Extracts a string slice containing the entire string.
     #[inline]
     pub fn as_str(&self) -> &str {
@@ -181,5 +199,37 @@ impl<const N: usize> fmt::Write for String<N> {
     #[inline]
     fn write_str(&mut self, s: &str) -> fmt::Result {
         self.push_str(s).map_err(|_| fmt::Error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::String;
+
+    #[test]
+    fn from_utf8_lossy_keeps_valid() {
+        // Both plain ASCII and valid multibyte UTF-8 ("°C") survive unchanged.
+        assert_eq!(
+            String::<64>::from_utf8_lossy(b"km/h").unwrap().as_str(),
+            "km/h"
+        );
+        assert_eq!(
+            String::<64>::from_utf8_lossy("°C".as_bytes()).unwrap().as_str(),
+            "°C"
+        );
+    }
+
+    #[test]
+    fn from_utf8_lossy_replaces_invalid() {
+        // Latin-1 "°C": the degree sign is the lone byte 0xB0, invalid UTF-8.
+        assert_eq!(
+            String::<64>::from_utf8_lossy(&[0xB0, b'C']).unwrap().as_str(),
+            "\u{FFFD}C"
+        );
+    }
+
+    #[test]
+    fn from_utf8_lossy_errors_when_over_capacity() {
+        assert!(String::<2>::from_utf8_lossy(b"abc").is_err());
     }
 }

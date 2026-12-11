@@ -132,12 +132,9 @@ impl Signal {
             _ => parser.err_expected("Expected closing '\"' for unit string"),
         })?;
 
-        // Convert bytes to string slice
-        let unit_str = core::str::from_utf8(unit_bytes)
-            .map_err(|_e| parser.err_expected(Error::INVALID_UTF8))?;
-
-        let unit: Name = Name::try_from(unit_str)
-            .map_err(|_| parser.err_version(Error::MAX_NAME_SIZE_EXCEEDED))?;
+        // Lossy decode: a unit may be Latin-1 (e.g. "°C"); see the helper.
+        let unit: Name = crate::compat::string_from_utf8_lossy(unit_bytes)
+            .map_err(|_| parser.err_signal(Error::SIGNAL_PARSE_UNIT_TOO_LONG))?;
 
         let unit = if unit.is_empty() { None } else { Some(unit) };
         Ok(unit)
